@@ -259,6 +259,152 @@ var migrations = []migration{
 			`UPDATE browser_extensions SET default_install = 0`,
 		},
 	},
+	{
+		version: 24,
+		desc:    "添加实例代理模式与代理池分组字段",
+		stmts: []string{
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_mode TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_group_name TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		version: 25,
+		desc:    "添加代理虚拟连接分组及成员选择策略",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS browser_proxy_virtual_groups (
+				group_id           TEXT PRIMARY KEY,
+				group_name         TEXT NOT NULL COLLATE NOCASE UNIQUE,
+				strategy           TEXT NOT NULL DEFAULT 'round_robin',
+				selected_proxy_id  TEXT NOT NULL DEFAULT '',
+				member_proxy_ids   TEXT NOT NULL DEFAULT '[]',
+				member_group_names TEXT NOT NULL DEFAULT '[]',
+				sort_order         INTEGER NOT NULL DEFAULT 0,
+				created_at         TEXT NOT NULL DEFAULT '',
+				updated_at         TEXT NOT NULL DEFAULT ''
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_browser_proxy_virtual_groups_sort_order ON browser_proxy_virtual_groups(sort_order, group_name)`,
+		},
+	},
+	{
+		version: 26,
+		desc:    "记录代理测速来源与配置指纹",
+		stmts: []string{
+			`ALTER TABLE browser_proxies ADD COLUMN last_test_engine TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_proxies ADD COLUMN last_test_connector_type TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_proxies ADD COLUMN last_test_fingerprint TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		version: 27,
+		desc:    "记录已删除书签，避免备份导入复活",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS browser_bookmark_deletions (
+				url        TEXT PRIMARY KEY NOT NULL,
+				deleted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)`,
+		},
+	},
+	{
+		version: 28,
+		desc:    "修复跨分支数据库缺失字段",
+		stmts: []string{
+			`ALTER TABLE browser_profiles ADD COLUMN runtime_type TEXT NOT NULL DEFAULT 'desktop_chromium'`,
+			`ALTER TABLE browser_profiles ADD COLUMN runtime_config_json TEXT NOT NULL DEFAULT '{}'`,
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_mode TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_group_name TEXT NOT NULL DEFAULT ''`,
+			`CREATE TABLE IF NOT EXISTS browser_proxy_virtual_groups (
+				group_id           TEXT PRIMARY KEY,
+				group_name         TEXT NOT NULL COLLATE NOCASE UNIQUE,
+				strategy           TEXT NOT NULL DEFAULT 'round_robin',
+				selected_proxy_id  TEXT NOT NULL DEFAULT '',
+				member_proxy_ids   TEXT NOT NULL DEFAULT '[]',
+				member_group_names TEXT NOT NULL DEFAULT '[]',
+				sort_order         INTEGER NOT NULL DEFAULT 0,
+				created_at         TEXT NOT NULL DEFAULT '',
+				updated_at         TEXT NOT NULL DEFAULT ''
+			)`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN strategy TEXT NOT NULL DEFAULT 'round_robin'`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN selected_proxy_id TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN member_proxy_ids TEXT NOT NULL DEFAULT '[]'`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN member_group_names TEXT NOT NULL DEFAULT '[]'`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN created_at TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''`,
+			`CREATE INDEX IF NOT EXISTS idx_browser_proxy_virtual_groups_sort_order ON browser_proxy_virtual_groups(sort_order, group_name)`,
+		},
+	},
+	{
+		version: 29,
+		desc:    "添加虚拟分组健康状态与偏好节点",
+		stmts: []string{
+			`ALTER TABLE browser_proxy_virtual_groups ADD COLUMN preferred_proxy_id TEXT NOT NULL DEFAULT ''`,
+			`CREATE TABLE IF NOT EXISTS browser_proxy_virtual_group_member_state (
+				group_id              TEXT NOT NULL,
+				proxy_id              TEXT NOT NULL,
+				state                 TEXT NOT NULL DEFAULT 'unknown',
+				consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+				consecutive_successes INTEGER NOT NULL DEFAULT 0,
+				last_probe_at         TEXT NOT NULL DEFAULT '',
+				last_success_at       TEXT NOT NULL DEFAULT '',
+				last_failure_at       TEXT NOT NULL DEFAULT '',
+				next_probe_at         TEXT NOT NULL DEFAULT '',
+				last_error            TEXT NOT NULL DEFAULT '',
+				last_engine           TEXT NOT NULL DEFAULT '',
+				last_connector_type   TEXT NOT NULL DEFAULT '',
+				updated_at            TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (group_id, proxy_id)
+			)`,
+			`CREATE INDEX IF NOT EXISTS idx_vgm_state_group_state ON browser_proxy_virtual_group_member_state(group_id, state)`,
+		},
+	},
+	{
+		version: 30,
+		desc:    "清理不含任何插件的手动实例插件配置",
+		stmts: []string{
+			// 「手动设置」却一个插件都没绑，是空列表，不承载任何意图，
+			// 等价于没有手动配置。留着会让该实例永久无法跟随「默认安装」。
+			`DELETE FROM browser_profile_extension_settings
+			 WHERE configured = 1
+			   AND NOT EXISTS (
+			     SELECT 1 FROM browser_profile_extensions b
+			     WHERE b.profile_id = browser_profile_extension_settings.profile_id
+			   )`,
+		},
+	},
+	{
+		version: 31,
+		desc:    "代理订阅刷新：标记已从来源消失的节点",
+		stmts: []string{
+			`ALTER TABLE browser_proxies ADD COLUMN source_missing INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE browser_proxies ADD COLUMN source_missing_since TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		version: 32,
+		desc:    "代理订阅刷新：持久化每源的拉取代理与最近一次刷新失败原因",
+		stmts: []string{
+			`ALTER TABLE browser_proxies ADD COLUMN source_fetch_proxy_id TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE browser_proxies ADD COLUMN source_last_refresh_error TEXT NOT NULL DEFAULT ''`,
+		},
+	},
+	{
+		version: 33,
+		desc:    "添加内置插件被手动安装取代的标记表",
+		stmts: []string{
+			`CREATE TABLE IF NOT EXISTS browser_builtin_extension_superseded (
+				builtin_id   TEXT PRIMARY KEY,
+				extension_id TEXT NOT NULL,
+				created_at   TEXT NOT NULL DEFAULT ''
+			)`,
+		},
+	},
+	{
+		version: 34,
+		desc:    "实例表持久化代理绑定失效原因",
+		stmts: []string{
+			`ALTER TABLE browser_profiles ADD COLUMN proxy_bind_error TEXT NOT NULL DEFAULT ''`,
+		},
+	},
 	// ── 新版本在此追加，格式：
 	// {
 	//     version: 4,
@@ -280,15 +426,19 @@ func NewDB(dbPath string) (*DB, error) {
 	conn.SetMaxIdleConns(1)
 
 	if err := conn.Ping(); err != nil {
+		_ = conn.Close()
 		return nil, fmt.Errorf("连接数据库失败: %w", err)
 	}
 
 	// WAL 模式：写不阻塞读
 	if _, err := conn.Exec(`PRAGMA journal_mode=WAL`); err != nil {
+		// 失败时必须关闭连接：否则 Windows 上库文件被占用，自愈重建无法移走原文件。
+		_ = conn.Close()
 		return nil, fmt.Errorf("设置 WAL 模式失败: %w", err)
 	}
 	// 开启外键约束
 	if _, err := conn.Exec(`PRAGMA foreign_keys=ON`); err != nil {
+		_ = conn.Close()
 		return nil, fmt.Errorf("开启外键约束失败: %w", err)
 	}
 

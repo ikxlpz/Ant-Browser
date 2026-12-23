@@ -3,6 +3,7 @@ import { buildBrowserProfileCopyName } from '../copyName'
 import type {
   BrowserProfile,
   BrowserFingerprintCapabilityReport,
+  BrowserFingerprintCapabilityTable,
   BrowserFingerprintCheckResult,
   BrowserProfileCopyOptions,
   BrowserProfileInput,
@@ -48,6 +49,26 @@ export async function fetchBrowserProfileFingerprintMatrix(
       note: '当前环境未连接后端，无法读取内核版本矩阵',
     })),
     warnings: ['当前环境未连接后端，矩阵仅展示原始参数'],
+  }
+}
+
+export async function fetchBrowserFingerprintCapabilityTable(
+  profileId: string,
+  coreId: string,
+): Promise<BrowserFingerprintCapabilityTable> {
+  const bindings: any = await getBindings()
+  if (bindings?.BrowserProfileFingerprintCapabilityTable) {
+    return await bindings.BrowserProfileFingerprintCapabilityTable(profileId, coreId)
+  }
+  return {
+    schemaVersion: 0,
+    updatedAt: '',
+    notes: [],
+    currentVersionKey: '',
+    currentMajor: 0,
+    versions: [],
+    groups: [],
+    warnings: ['当前环境未连接后端，能力表不可用'],
   }
 }
 
@@ -145,9 +166,15 @@ export async function fetchAllTags(): Promise<string[]> {
   return Array.from(tags).sort()
 }
 
-export async function exportBrowserProfilePackage(profileIds: string[]): Promise<BrowserProfilePackageExportResult> {
+export async function exportBrowserProfilePackage(profileIds: string[], portableSessionPassword = ''): Promise<BrowserProfilePackageExportResult> {
   const bindings: any = await getBindings()
+  if (bindings?.BrowserProfilePackageExportWithOptions) {
+    return await bindings.BrowserProfilePackageExportWithOptions(profileIds, { portableSessionPassword })
+  }
   if (bindings?.BrowserProfilePackageExport) {
+    if (portableSessionPassword) {
+      throw new Error('当前版本不支持跨电脑登录态迁移，请更新应用后重试')
+    }
     return await bindings.BrowserProfilePackageExport(profileIds)
   }
   return {
@@ -194,10 +221,11 @@ export async function importBrowserProfilePackageWithOptions(
   conflictMode: 'new' | 'overwrite' | 'rename',
   confirmConflict = false,
   actions: BrowserProfilePackageImportAction[] = [],
+  portableSessionPassword = '',
 ): Promise<BrowserProfilePackageImportResult> {
   const bindings: any = await getBindings()
   if (bindings?.BrowserProfilePackageImportWithOptions) {
-    return await bindings.BrowserProfilePackageImportWithOptions(zipPath, { conflictMode, confirmConflict, actions })
+    return await bindings.BrowserProfilePackageImportWithOptions(zipPath, { conflictMode, confirmConflict, actions, portableSessionPassword })
   }
   return {
     cancelled: true,
@@ -222,6 +250,7 @@ export async function createBrowserProfile(input: BrowserProfileInput): Promise<
     debugReady: false,
     pid: 0,
     runtimeWarning: '',
+    proxyBindError: '',
     lastError: '',
     createdAt: nowISOString(),
     updatedAt: nowISOString(),
@@ -343,6 +372,7 @@ export async function copyBrowserProfile(
     running: false,
     debugReady: false,
     runtimeWarning: '',
+    proxyBindError: '',
     createdAt: nowISOString(),
     updatedAt: nowISOString(),
   }

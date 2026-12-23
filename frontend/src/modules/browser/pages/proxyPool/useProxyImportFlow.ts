@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
-import { fetchClashImportFromURL } from '../../api'
+import { fetchClashImportFromURL, setSourceIgnoredProxyNames } from '../../api'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
   DIRECT_QUICK_IMPORT_TEMPLATE,
@@ -12,8 +12,7 @@ import {
   buildDirectImportCandidatesFromText,
   buildImportCandidatesFromClash,
   buildImportPreview,
-  createExistingProxyPicker,
-  nextProxyID,
+  mergeImportedProxies,
   parseChainImportJSON,
   parseClashImportText,
   parseDirectImportText,
@@ -27,8 +26,6 @@ import { appendSourceIgnoredProxyNames } from './storage'
 
 interface UseProxyImportFlowOptions {
   proxies: BrowserProxy[]
-  globalAutoRefreshEnabled: boolean
-  globalRefreshInterval: number
   saveProxies: (list: BrowserProxy[]) => Promise<void>
 }
 
@@ -42,19 +39,23 @@ function createInitialChainImportForm(): ChainImportForm {
 
 export function useProxyImportFlow({
   proxies,
-  globalAutoRefreshEnabled,
-  globalRefreshInterval,
   saveProxies,
 }: UseProxyImportFlowOptions) {
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [importMode, setImportMode] = useState<ProxyImportMode>('clash')
   const [importUrl, setImportUrl] = useState('')
   const [importFetchProxyId, setImportFetchProxyId] = useState('')
+  // 定时刷新开关 + 间隔（仅 URL 导入）：默认关闭，由用户在导入弹窗显式开启。
+  // 开启后该源参与后端定时拉取（后端调度器默认启用），错过的时间点下次启动补上。
+  const [importAutoRefresh, setImportAutoRefresh] = useState(false)
+  const [importRefreshIntervalM, setImportRefreshIntervalM] = useState(1440)
   const [importResolvedUrl, setImportResolvedUrl] = useState('')
   const [importText, setImportText] = useState('')
   const [importDnsServers, setImportDnsServers] = useState('')
   const [importNamePrefix, setImportNamePrefix] = useState('')
   const [importGroupName, setImportGroupName] = useState('')
+  // 覆盖同名代理：默认关闭；开启后按名称（不按端口）覆盖已有代理配置并保留 proxyId
+  const [importOverwriteByName, setImportOverwriteByName] = useState(false)
   const [chainImportText, setChainImportText] = useState('')
   const [directImportText, setDirectImportText] = useState('')
   const [chainImportForm, setChainImportForm] = useState<ChainImportForm>(() => createInitialChainImportForm())
@@ -226,53 +227,58 @@ export function useProxyImportFlow({
       const isURLImport = !!sourceURL
       const sourceNamePrefix = importMode === 'clash' ? importNamePrefix.trim() : ''
       const sourceID = isURLImport ? resolveImportSourceID(proxies, sourceURL, sourceNamePrefix) : ''
-      const sourceAutoRefresh = isURLImport ? globalAutoRefreshEnabled : false
-      const sourceRefreshIntervalM = sourceAutoRefresh ? globalRefreshInterval : 0
+      const sourceAutoRefresh = isURLImport ? importAutoRefresh : false
+      const sourceRefreshIntervalM = sourceAutoRefresh ? importRefreshIntervalM : 0
       const sourceLastRefreshAt = isURLImport ? new Date().toISOString() : ''
-      const oldSourceProxies = isURLImport
-        ? proxies.filter(item => (item.sourceId || '').trim() === sourceID)
-        : []
-      const pickExisting = createExistingProxyPicker(oldSourceProxies)
+      // 持久化导入时选用的拉取代理：定时/手动刷新复用，避免被墙订阅导入后无法再刷新
+      const sourceFetchProxyId = (importMode === 'clash' ? importFetchProxyId.trim() : '') || undefined
 
-      const newProxies: BrowserProxy[] = previewList.map((p) => {
-        const existingProxy = pickExisting(p.proxyName, p.proxyConfig)
-        return {
-        proxyId: existingProxy?.proxyId || nextProxyID(),
-        proxyName: p.proxyName,
-        proxyConfig: p.proxyConfig,
-        preferredKernel: existingProxy?.preferredKernel || undefined,
-        dnsServers: importMode === 'clash' ? importDnsServers.trim() || undefined : undefined,
-        groupName: p.groupName.trim() || undefined,
-        sourceId: sourceID || undefined,
-        sourceUrl: sourceURL || undefined,
-        sourceNamePrefix: sourceNamePrefix || undefined,
+      // 合并规则统一走 mergeImportedProxies：覆盖范围、旧行沿用（保留 proxyId）、
+      // 订阅里消失的节点保留等语义与实例侧导入入口完全一致，避免两条路径走偏。
+      const merged = mergeImportedProxies({
+        pool: proxies,
+        candidates: previewList,
+        isURLImport,
+        sourceId: sourceID,
+        sourceUrl: sourceURL,
+        sourceNamePrefix,
         sourceAutoRefresh,
         sourceRefreshIntervalM,
-        sourceLastRefreshAt: sourceLastRefreshAt || undefined,
-        }
+        sourceLastRefreshAt,
+        sourceFetchProxyId,
+        overwriteByName: importOverwriteByName,
+        importDnsServers: importMode === 'clash' ? importDnsServers.trim() : '',
+        importGroupName: importGroupName.trim(),
       })
-      const allProxies = isURLImport
-        ? proxies.filter(item => (item.sourceId || '').trim() !== sourceID).concat(newProxies)
-        : [...proxies, ...newProxies]
-      await saveProxies(allProxies)
+      await saveProxies(merged.proxies)
       if (isURLImport && removedPreviewProxyNames.length > 0) {
         appendSourceIgnoredProxyNames(sourceID, removedPreviewProxyNames)
+        try {
+          await setSourceIgnoredProxyNames(sourceID, removedPreviewProxyNames)
+        } catch {
+          // 后端持久化失败不阻断导入，本地名单仍然生效
+        }
       }
       setPreviewModalOpen(false)
       setImportUrl('')
       setImportFetchProxyId('')
+      setImportAutoRefresh(false)
+      setImportRefreshIntervalM(1440)
       setImportResolvedUrl('')
       setImportText('')
       setImportDnsServers('')
       setImportNamePrefix('')
       setImportGroupName('')
+      setImportOverwriteByName(false)
       setChainImportText('')
       setDirectImportText('')
       setChainImportForm(createInitialChainImportForm())
       setDirectImportForm({ ...INITIAL_DIRECT_IMPORT_FORM })
       setPreviewList([])
       setRemovedPreviewProxyNames([])
-      toast.success(`成功导入 ${newProxies.length} 个代理`)
+      toast.success(importOverwriteByName
+        ? `成功导入 ${merged.imported.length} 个代理（新增 ${merged.addedCount} 个，覆盖 ${merged.updatedCount} 个同名代理）`
+        : `成功导入 ${merged.imported.length} 个代理`)
     } catch (error: any) {
       toast.error(error?.message || '导入失败')
     } finally {
@@ -290,8 +296,9 @@ export function useProxyImportFlow({
         && !!chainImportForm.second.port.trim()
 
   return {
-    importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importResolvedUrl, importText,
-    importDnsServers, importNamePrefix, importGroupName, chainImportText, directImportText,
+    importModalOpen, setImportModalOpen, importMode, importUrl, importFetchProxyId, importAutoRefresh, setImportAutoRefresh, importRefreshIntervalM, setImportRefreshIntervalM, importResolvedUrl, importText,
+    importDnsServers, importNamePrefix, importGroupName, importOverwriteByName, setImportOverwriteByName,
+    chainImportText, directImportText,
     chainImportForm, directImportForm, previewModalOpen, setPreviewModalOpen, previewList, removedPreviewProxyNames,
     importing, fetchingImportUrl, canParseImport, setImportText, setImportDnsServers,
     setImportNamePrefix, setImportGroupName, setImportFetchProxyId, setChainImportText, setDirectImportText,

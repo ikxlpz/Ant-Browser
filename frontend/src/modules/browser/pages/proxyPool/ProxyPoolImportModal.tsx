@@ -1,4 +1,4 @@
-import { Button, FormItem, Input, Modal, Select, Textarea } from '../../../../shared/components'
+import { Button, FormItem, Input, Modal, Select, Switch, Textarea } from '../../../../shared/components'
 import type { BrowserProxy } from '../../types'
 import {
   CHAIN_QUICK_IMPORT_TEMPLATE,
@@ -15,11 +15,14 @@ interface ProxyPoolImportModalProps {
   importMode: ProxyImportMode
   importUrl: string
   importFetchProxyId: string
+  importAutoRefresh: boolean
+  importRefreshIntervalM: number
   importResolvedUrl: string
   importText: string
   importDnsServers: string
   importNamePrefix: string
   importGroupName: string
+  importOverwriteByName: boolean
   chainImportText: string
   directImportText: string
   chainImportForm: ChainImportForm
@@ -33,10 +36,13 @@ interface ProxyPoolImportModalProps {
   onImportModeChange: (nextMode: ProxyImportMode) => void
   onImportUrlChange: (nextValue: string) => void
   onImportFetchProxyIdChange: (nextValue: string) => void
+  onImportAutoRefreshChange: (nextValue: boolean) => void
+  onImportRefreshIntervalMChange: (nextValue: number) => void
   onImportTextChange: (nextValue: string) => void
   onImportDnsServersChange: (nextValue: string) => void
   onImportNamePrefixChange: (nextValue: string) => void
   onImportGroupNameChange: (nextValue: string) => void
+  onImportOverwriteByNameChange: (nextValue: boolean) => void
   onChainImportTextChange: (nextValue: string) => void
   onDirectImportTextChange: (nextValue: string) => void
   onApplyChainJSON: () => void
@@ -62,11 +68,14 @@ export function ProxyPoolImportModal({
   importMode,
   importUrl,
   importFetchProxyId,
+  importAutoRefresh,
+  importRefreshIntervalM,
   importResolvedUrl,
   importText,
   importDnsServers,
   importNamePrefix,
   importGroupName,
+  importOverwriteByName,
   chainImportText,
   directImportText,
   chainImportForm,
@@ -80,10 +89,13 @@ export function ProxyPoolImportModal({
   onImportModeChange,
   onImportUrlChange,
   onImportFetchProxyIdChange,
+  onImportAutoRefreshChange,
+  onImportRefreshIntervalMChange,
   onImportTextChange,
   onImportDnsServersChange,
   onImportNamePrefixChange,
   onImportGroupNameChange,
+  onImportOverwriteByNameChange,
   onChainImportTextChange,
   onDirectImportTextChange,
   onApplyChainJSON,
@@ -150,10 +162,13 @@ export function ProxyPoolImportModal({
                   disabled={fetchingImportUrl}
                   options={[
                     { value: '', label: '直连拉取' },
-                    ...fetchProxyOptions.map(proxy => ({
-                      value: proxy.proxyId,
-                      label: proxy.proxyName || proxy.proxyId,
-                    })),
+                    ...fetchProxyOptions.map(proxy => {
+                      const latency = proxy.lastLatencyMs
+                      return {
+                        value: proxy.proxyId,
+                        label: `${proxy.proxyName || proxy.proxyId}${typeof latency === 'number' && latency > 0 ? ` · ${latency}ms` : ''}`,
+                      }
+                    }),
                   ]}
                 />
                 <Button
@@ -405,6 +420,17 @@ export function ProxyPoolImportModal({
             填写后本次导入的代理将归入该分组，可按分组筛选
           </p>
         </FormItem>
+        <FormItem label="覆盖同名代理">
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={importOverwriteByName}
+              onChange={onImportOverwriteByNameChange}
+            />
+          </div>
+          <p className="text-xs text-[var(--color-text-muted)] mt-1">
+            默认关闭：同名代理会新增一条。开启后按<strong>名称</strong>（不按端口）覆盖已有代理的配置，保留原代理绑定，实例无需重选。覆盖范围为本次订阅自身的节点与手工添加的节点，其它订阅的同名节点不会被改写
+          </p>
+        </FormItem>
         {importMode === 'clash' && (
           <FormItem label="名称前缀（可选）">
             <Input
@@ -418,6 +444,34 @@ export function ProxyPoolImportModal({
           </FormItem>
         )}
         {importMode === 'clash' && (
+          <FormItem label="定时刷新">
+            <div className="flex items-center gap-2">
+              <Switch
+                checked={importAutoRefresh}
+                onChange={onImportAutoRefreshChange}
+              />
+              {importAutoRefresh && (
+                <Select
+                  value={String(importRefreshIntervalM)}
+                  onChange={(event) => onImportRefreshIntervalMChange(Number(event.target.value) || 1440)}
+                  className="w-40"
+                  options={[
+                    { value: '60', label: '每 1 小时' },
+                    { value: '360', label: '每 6 小时' },
+                    { value: '720', label: '每 12 小时' },
+                    { value: '1440', label: '每 24 小时' },
+                  ]}
+                />
+              )}
+            </div>
+            <p className="text-xs text-[var(--color-text-muted)] mt-1">
+              {importAutoRefresh
+                ? '开启后按所选间隔在后台拉取同步；应用没开也不会错过，下次启动时自动补拉。节点按名称/国家自动匹配更新'
+                : '关闭：仅手动点“刷新订阅”时拉取'}
+            </p>
+          </FormItem>
+        )}
+        {importMode === 'clash' && (
           <FormItem label="批量 DNS 配置（可选）">
             <Textarea
               value={importDnsServers}
@@ -426,7 +480,7 @@ export function ProxyPoolImportModal({
               placeholder={`dns:\n  enable: true\n  nameserver:\n    - 119.29.29.29\n    - 223.5.5.5`}
             />
             <p className="text-xs text-[var(--color-text-muted)] mt-1">
-              留空则不配置 DNS，填写后将应用到本次导入的所有代理
+              留空则不配置 DNS，填写后将应用到本次导入的所有代理；订阅刷新会同步该源 DNS，想固定请用全局「自定义桥接 DNS」
             </p>
           </FormItem>
         )}

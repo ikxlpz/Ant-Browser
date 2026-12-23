@@ -2,6 +2,7 @@ package backend
 
 import (
 	"ant-chrome/backend/internal/logger"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -63,12 +64,19 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 
 	var lastStartErr error
 	for attempt := 1; attempt <= plan.maxStartAttempts; attempt++ {
-		stableDebugPort, readyErr := waitBrowserDebugPortStable(plan.assignedDebugPort, plan.userDataDir, plan.startReadyTimeout, plan.startStableWindow, monitor)
-		if readyErr == nil {
-			a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, stableDebugPort, true, "")
-			if plan.extensionWarning != "" {
-				profile.RuntimeWarning = plan.extensionWarning
+		stableDebugPort, readyErr := waitBrowserDebugPortStable(plan.assignedDebugPort, plan.userDataDir, plan.startReadyTimeout, plan.startStableWindow, monitor, a.shouldAbortBrowserStartForShutdown)
+		if errors.Is(readyErr, errBrowserStartCancelled) {
+			if stopErr := a.stopProcessCmd(cmd); stopErr != nil {
+				log.Warn("应用退出时结束启动中的浏览器失败",
+					logger.F("profile_id", input.ProfileID),
+					logger.F("error", stopErr.Error()),
+				)
 			}
+			profile.LastError = errBrowserStartRuntimeStopped.Error()
+			return profile, errBrowserStartRuntimeStopped
+		}
+		if readyErr == nil {
+			a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, stableDebugPort, true, joinBrowserStartWarnings(profile.RuntimeWarning, plan.extensionWarning))
 			a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 			if plan.acquiredProxyBridge.valid() {
 				a.bindProfileProxyBridge(input.ProfileID, plan.acquiredProxyBridge)
@@ -77,10 +85,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 			if len(plan.deferredStartTargets) > 0 {
 				deferredPlan := deferredStartTargetsPlan{targets: plan.deferredStartTargets, newTabs: plan.deferredStartNewTabs}
 				if err := openDeferredStartTargets(stableDebugPort, deferredPlan); err != nil {
-					warning := deferredStartTargetsWarning(plan.deferredStartTargets, err)
-					if plan.extensionWarning != "" {
-						warning = plan.extensionWarning + "；" + warning
-					}
+					warning := joinBrowserStartWarnings(profile.RuntimeWarning, deferredStartTargetsWarning(plan.deferredStartTargets, err))
 					profile.RuntimeWarning = warning
 					profile.LastError = ""
 					log.Warn("浏览器已就绪，但启动页延后打开失败",
@@ -91,6 +96,21 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 						logger.F("warning", warning),
 					)
 				}
+			}
+
+			// Chrome 137+ 已移除 --load-extension，插件只能靠 CDP 的
+			// Extensions.loadUnpacked 补加载；旧内核走这一支会直接跳过。
+			if extensionWarning := a.ensureProfileExtensionsLoaded(input.ProfileID, stableDebugPort, plan.extensionPaths); extensionWarning != "" {
+				// 函数名带 Locked，约定由调用方持锁；启动执行路径不持锁，必须在此加锁，
+				// 否则会与状态巡检/停止路径并发读写 Profiles 与 RuntimeWarning。
+				a.browserMgr.Mutex.Lock()
+				a.appendProfileRuntimeWarningLocked(input.ProfileID, profile, extensionWarning)
+				a.browserMgr.Mutex.Unlock()
+				log.Warn("实例已启动，但插件加载不完整",
+					logger.F("profile_id", input.ProfileID),
+					logger.F("debug_port", stableDebugPort),
+					logger.F("warning", extensionWarning),
+				)
 			}
 
 			log.Info("实例启动",
@@ -147,10 +167,7 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 
 	pendingAttach := shouldKeepBrowserRunningPendingDebugReady(plan.assignedDebugPort, monitor)
 	if pendingAttach {
-		runtimeWarning := browserDebugPendingWarning(plan.totalReadyTimeout)
-		if plan.extensionWarning != "" {
-			runtimeWarning = runtimeWarning + "；" + plan.extensionWarning
-		}
+		runtimeWarning := joinBrowserStartWarnings(profile.RuntimeWarning, browserDebugPendingWarning(plan.totalReadyTimeout), plan.extensionWarning)
 		a.markProfileRunningLocked(input.ProfileID, profile, cmd, cmd.Process.Pid, plan.assignedDebugPort, false, runtimeWarning)
 		a.setBrowserProcessMonitorLocked(input.ProfileID, monitor)
 		if len(plan.deferredStartTargets) > 0 {
@@ -196,4 +213,16 @@ func (a *App) startBrowserProfileWithPlan(input browserStartInput, plan *browser
 	startErr := fmt.Errorf("实例启动失败：浏览器在等待窗口内仍未就绪")
 	profile.LastError = startErr.Error()
 	return profile, startErr
+}
+
+func (a *App) appendProfileRuntimeWarningLocked(profileID string, profile *BrowserProfile, warning string) {
+	if a == nil || a.browserMgr == nil || profile == nil || strings.TrimSpace(warning) == "" {
+		return
+	}
+	if current, ok := a.browserMgr.Profiles[profileID]; ok && current != nil {
+		current.RuntimeWarning = joinBrowserStartWarnings(current.RuntimeWarning, warning)
+		profile.RuntimeWarning = current.RuntimeWarning
+		return
+	}
+	profile.RuntimeWarning = joinBrowserStartWarnings(profile.RuntimeWarning, warning)
 }

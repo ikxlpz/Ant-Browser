@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"sort"
@@ -44,9 +45,10 @@ func ProbeBrowserPageConnectivity(
 	xrayMgr *XrayManager,
 	singboxMgr *SingBoxManager,
 	clashMgr *ClashManager,
+	mieruMgr *MieruManager,
 	cfg *BrowserPageProbeConfig,
 ) BrowserPageProbeResult {
-	return ProbeBrowserPageConnectivityWithConnector(proxyId, proxies, xrayMgr, singboxMgr, clashMgr, config.BrowserConnectorXray, cfg)
+	return ProbeBrowserPageConnectivityWithConnector(proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, config.BrowserConnectorXray, cfg)
 }
 
 func ProbeBrowserPageConnectivityWithConnector(
@@ -55,14 +57,16 @@ func ProbeBrowserPageConnectivityWithConnector(
 	xrayMgr *XrayManager,
 	singboxMgr *SingBoxManager,
 	clashMgr *ClashManager,
+	mieruMgr *MieruManager,
 	connectorType string,
 	cfg *BrowserPageProbeConfig,
 ) BrowserPageProbeResult {
 	normalized := normalizeBrowserPageProbeConfig(cfg)
-	client, err := buildProxyHTTPClient("", proxyId, proxies, xrayMgr, singboxMgr, clashMgr, connectorType, normalized.Timeout)
+	client, release, err := buildProbeHTTPClientContext(context.Background(), "", proxyId, proxies, xrayMgr, singboxMgr, clashMgr, mieruMgr, connectorType, normalized.Timeout)
 	if err != nil {
 		return BrowserPageProbeResult{ProxyId: proxyId, Ok: false, Error: err.Error(), Concurrency: normalized.Concurrency}
 	}
+	defer release()
 	return runBrowserPageProbe(proxyId, client, normalized)
 }
 

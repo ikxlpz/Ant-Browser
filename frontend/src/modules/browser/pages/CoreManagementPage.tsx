@@ -22,6 +22,7 @@ export function CoreManagementPage() {
 
   // 全局设置状态
   const [settings, setSettings] = useState<BrowserSettings>({
+    maxConcurrentInstances: 0,
     userDataRoot: '',
     defaultFingerprintArgs: [],
     defaultLaunchArgs: [],
@@ -31,6 +32,7 @@ export function CoreManagementPage() {
     startReadyTimeoutMs: 3000,
     startStableWindowMs: 1200,
     defaultConnectorType: 'xray',
+    bridgeCustomDns: '',
   })
   const [settingsModalOpen, setSettingsModalOpen] = useState(false)
   const [settingsForm, setSettingsForm] = useState<CoreSettingsForm>({
@@ -42,6 +44,7 @@ export function CoreManagementPage() {
     restoreLastSession: false,
     startReadyTimeoutMs: 3000,
     startStableWindowMs: 1200,
+    bridgeCustomDns: '',
   })
   const [savingSettings, setSavingSettings] = useState(false)
 
@@ -203,27 +206,39 @@ export function CoreManagementPage() {
       key: 'actions',
       title: '操作',
       width: '220px',
-      render: (_, record) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleOpenPath(record.corePath) }} title="打开目录">
-            <FolderOpen className="w-4 h-4" />
-          </Button>
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleEdit(record) }}>
-            编辑
-          </Button>
-          <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleRedownload(record) }}>
-            重新下载
-          </Button>
-          {!record.isDefault && (
-            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleSetDefault(record.coreId) }}>
-              设为默认
+      render: (_, record) => {
+        const deleteReason = record.instanceCount > 0
+          ? `已有 ${record.instanceCount} 个实例使用此内核，不能删除`
+          : record.isDefault
+            ? '默认内核不能删除'
+            : ''
+        return (
+          <div className="flex gap-2">
+            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleOpenPath(record.corePath) }} title="打开目录">
+              <FolderOpen className="w-4 h-4" />
             </Button>
-          )}
-          <Button size="sm" variant="danger" onClick={(e) => { e.stopPropagation(); handleDeleteClick(record) }}>
-            删除
-          </Button>
-        </div>
-      ),
+            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleEdit(record) }}>
+              编辑
+            </Button>
+            <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleRedownload(record) }}>
+              重新下载
+            </Button>
+            {!record.isDefault && (
+              <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); handleSetDefault(record.coreId) }}>
+                设为默认
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={Boolean(deleteReason)}
+              onClick={(e) => { e.stopPropagation(); handleDeleteClick(record) }}
+            >
+              删除
+            </Button>
+          </div>
+        )
+      },
     },
   ]
 
@@ -364,6 +379,10 @@ export function CoreManagementPage() {
 
   // 删除点击
   const handleDeleteClick = (record: CoreDisplayInfo) => {
+	if (record.instanceCount > 0) {
+		toast.warning(`已有 ${record.instanceCount} 个实例使用此内核，不能删除`)
+		return
+	}
     if (record.isDefault) {
       toast.warning('默认内核不能删除')
       return
@@ -444,6 +463,7 @@ export function CoreManagementPage() {
       restoreLastSession: settings.restoreLastSession,
       startReadyTimeoutMs: settings.startReadyTimeoutMs,
       startStableWindowMs: settings.startStableWindowMs,
+      bridgeCustomDns: settings.bridgeCustomDns,
     })
     setSettingsModalOpen(true)
   }
@@ -453,6 +473,7 @@ export function CoreManagementPage() {
     setSavingSettings(true)
     try {
       const newSettings: BrowserSettings = {
+        maxConcurrentInstances: 0,
         userDataRoot: settingsForm.userDataRoot.trim(),
         defaultFingerprintArgs: settingsForm.defaultFingerprintArgs.split('\n').map(s => s.trim()).filter(Boolean),
         defaultLaunchArgs: settingsForm.defaultLaunchArgs.split('\n').map(s => s.trim()).filter(Boolean),
@@ -462,6 +483,7 @@ export function CoreManagementPage() {
         startReadyTimeoutMs: Math.max(1000, Number(settingsForm.startReadyTimeoutMs) || 3000),
         startStableWindowMs: Math.max(0, Number(settingsForm.startStableWindowMs) || 1200),
         defaultConnectorType: settings.defaultConnectorType || 'xray',
+        bridgeCustomDns: settingsForm.bridgeCustomDns,
       }
       await saveBrowserSettings(newSettings)
       setSettings(newSettings)
@@ -480,10 +502,12 @@ export function CoreManagementPage() {
       <Card padding="none" className="shadow-[var(--shadow-sm)]">
         <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <h1 className="text-xl font-semibold text-[var(--color-text-primary)]">内核管理</h1>
-          <div className="flex flex-wrap gap-2 sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             <Button size="sm" variant="secondary" onClick={handleOpenDownload}>下载内核</Button>
+            <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />
             <Button size="sm" variant="secondary" onClick={handleImportLocal} loading={importing}>导入本地</Button>
             <Button size="sm" variant="secondary" onClick={handleScan} loading={scanning}>扫描内核</Button>
+            <span className="h-5 w-px bg-[var(--color-border-muted)]" aria-hidden="true" />
             <Button size="sm" onClick={handleAdd}>新增内核</Button>
           </div>
         </div>

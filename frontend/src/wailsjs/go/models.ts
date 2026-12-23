@@ -274,6 +274,86 @@ export namespace automation {
 
 export namespace backend {
 	
+	export class AppDownloadedUpdate {
+	    version: string;
+	    assetName: string;
+	    installerPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppDownloadedUpdate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.assetName = source["assetName"];
+	        this.installerPath = source["installerPath"];
+	    }
+	}
+	export class AppUpdateAsset {
+	    name: string;
+	    url: string;
+	    sha256: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppUpdateAsset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.url = source["url"];
+	        this.sha256 = source["sha256"];
+	    }
+	}
+	export class AppUpdateInfo {
+	    ok: boolean;
+	    currentVersion: string;
+	    latestVersion: string;
+	    updateAvailable: boolean;
+	    releaseUrl: string;
+	    notesUrl: string;
+	    force: boolean;
+	    assets: Record<string, AppUpdateAsset>;
+	    versions: string[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppUpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.currentVersion = source["currentVersion"];
+	        this.latestVersion = source["latestVersion"];
+	        this.updateAvailable = source["updateAvailable"];
+	        this.releaseUrl = source["releaseUrl"];
+	        this.notesUrl = source["notesUrl"];
+	        this.force = source["force"];
+	        this.assets = this.convertValues(source["assets"], AppUpdateAsset, true);
+	        this.versions = source["versions"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AutomationScriptImportIssue {
 	    path: string;
 	    message: string;
@@ -503,6 +583,63 @@ export namespace backend {
 	        this.proxyConfig = source["proxyConfig"];
 	    }
 	}
+	export class BrowserFingerprintCapabilityItem {
+	    arg: string;
+	    label: string;
+	    sample: string;
+	    runtimeArg: string;
+	    support: Record<string, string>;
+	    note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserFingerprintCapabilityItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.arg = source["arg"];
+	        this.label = source["label"];
+	        this.sample = source["sample"];
+	        this.runtimeArg = source["runtimeArg"];
+	        this.support = source["support"];
+	        this.note = source["note"];
+	    }
+	}
+	export class BrowserFingerprintCapabilityGroup {
+	    key: string;
+	    label: string;
+	    items: BrowserFingerprintCapabilityItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserFingerprintCapabilityGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.items = this.convertValues(source["items"], BrowserFingerprintCapabilityItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class BrowserFingerprintCapabilityRow {
 	    capability: string;
 	    status: string;
@@ -552,6 +689,73 @@ export namespace backend {
 	        this.rawArgs = source["rawArgs"];
 	        this.launchArgs = source["launchArgs"];
 	        this.rows = this.convertValues(source["rows"], BrowserFingerprintCapabilityRow);
+	        this.warnings = source["warnings"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class BrowserFingerprintCapabilityVersion {
+	    key: string;
+	    label: string;
+	    minMajor: number;
+	    maxMajor: number;
+	    source: string;
+	    note: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserFingerprintCapabilityVersion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.minMajor = source["minMajor"];
+	        this.maxMajor = source["maxMajor"];
+	        this.source = source["source"];
+	        this.note = source["note"];
+	    }
+	}
+	export class BrowserFingerprintCapabilityTable {
+	    schemaVersion: number;
+	    updatedAt: string;
+	    notes: string[];
+	    currentVersionKey: string;
+	    currentMajor: number;
+	    versions: BrowserFingerprintCapabilityVersion[];
+	    groups: BrowserFingerprintCapabilityGroup[];
+	    warnings: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserFingerprintCapabilityTable(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.schemaVersion = source["schemaVersion"];
+	        this.updatedAt = source["updatedAt"];
+	        this.notes = source["notes"];
+	        this.currentVersionKey = source["currentVersionKey"];
+	        this.currentMajor = source["currentMajor"];
+	        this.versions = this.convertValues(source["versions"], BrowserFingerprintCapabilityVersion);
+	        this.groups = this.convertValues(source["groups"], BrowserFingerprintCapabilityGroup);
 	        this.warnings = source["warnings"];
 	    }
 	
@@ -733,10 +937,18 @@ export namespace backend {
 	    value: string;
 	    domain: string;
 	    path: string;
+	    url?: string;
 	    expires: number;
 	    httpOnly: boolean;
 	    secure: boolean;
 	    sameSite: string;
+	    priority?: string;
+	    sameParty?: boolean;
+	    sourceScheme?: string;
+	    sourcePort?: number;
+	    hostOnly?: boolean;
+	    session?: boolean;
+	    partitionKey?: number[];
 	
 	    static createFrom(source: any = {}) {
 	        return new CookieInfo(source);
@@ -748,10 +960,30 @@ export namespace backend {
 	        this.value = source["value"];
 	        this.domain = source["domain"];
 	        this.path = source["path"];
+	        this.url = source["url"];
 	        this.expires = source["expires"];
 	        this.httpOnly = source["httpOnly"];
 	        this.secure = source["secure"];
 	        this.sameSite = source["sameSite"];
+	        this.priority = source["priority"];
+	        this.sameParty = source["sameParty"];
+	        this.sourceScheme = source["sourceScheme"];
+	        this.sourcePort = source["sourcePort"];
+	        this.hostOnly = source["hostOnly"];
+	        this.session = source["session"];
+	        this.partitionKey = source["partitionKey"];
+	    }
+	}
+	export class ProfilePackageExportOptions {
+	    portableSessionPassword?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProfilePackageExportOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.portableSessionPassword = source["portableSessionPassword"];
 	    }
 	}
 	export class ProfilePackageExportResult {
@@ -759,6 +991,8 @@ export namespace backend {
 	    zipPath: string;
 	    profileCount: number;
 	    fileCount: number;
+	    portableSessionProfileCount?: number;
+	    portableSessionWarning?: string;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -771,6 +1005,8 @@ export namespace backend {
 	        this.zipPath = source["zipPath"];
 	        this.profileCount = source["profileCount"];
 	        this.fileCount = source["fileCount"];
+	        this.portableSessionProfileCount = source["portableSessionProfileCount"];
+	        this.portableSessionWarning = source["portableSessionWarning"];
 	        this.message = source["message"];
 	    }
 	}
@@ -828,6 +1064,7 @@ export namespace backend {
 	    actions?: ProfilePackageImportAction[];
 	    conflictMode: string;
 	    confirmConflict: boolean;
+	    portableSessionPassword?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProfilePackageImportOptions(source);
@@ -838,6 +1075,7 @@ export namespace backend {
 	        this.actions = this.convertValues(source["actions"], ProfilePackageImportAction);
 	        this.conflictMode = source["conflictMode"];
 	        this.confirmConflict = source["confirmConflict"];
+	        this.portableSessionPassword = source["portableSessionPassword"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -906,6 +1144,8 @@ export namespace backend {
 	    conflictCount: number;
 	    canOverwrite: boolean;
 	    conflicts: ProfilePackageImportConflict[];
+	    portableSessionAvailable: boolean;
+	    portableSessionProfileCount: number;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -921,6 +1161,8 @@ export namespace backend {
 	        this.conflictCount = source["conflictCount"];
 	        this.canOverwrite = source["canOverwrite"];
 	        this.conflicts = this.convertValues(source["conflicts"], ProfilePackageImportConflict);
+	        this.portableSessionAvailable = source["portableSessionAvailable"];
+	        this.portableSessionProfileCount = source["portableSessionProfileCount"];
 	        this.message = source["message"];
 	    }
 	
@@ -1229,12 +1471,155 @@ export namespace backend {
 		    return a;
 		}
 	}
+	export class ProxyMissingCleanupSkip {
+	    proxyId: string;
+	    proxyName: string;
+	    sourceId: string;
+	    reason: string;
+	    detail: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyMissingCleanupSkip(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proxyId = source["proxyId"];
+	        this.proxyName = source["proxyName"];
+	        this.sourceId = source["sourceId"];
+	        this.reason = source["reason"];
+	        this.detail = source["detail"];
+	    }
+	}
+	export class ProxyMissingCleanupResult {
+	    sourceId: string;
+	    scanned: number;
+	    deletable: number;
+	    deleted: number;
+	    skipped: ProxyMissingCleanupSkip[];
+	    dryRun: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyMissingCleanupResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceId = source["sourceId"];
+	        this.scanned = source["scanned"];
+	        this.deletable = source["deletable"];
+	        this.deleted = source["deleted"];
+	        this.skipped = this.convertValues(source["skipped"], ProxyMissingCleanupSkip);
+	        this.dryRun = source["dryRun"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ProxyReferenceHealReport {
+	    profileBindingsCleared: number;
+	    fetchProxiesCleared: number;
+	    profileGroupsCleared: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyReferenceHealReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.profileBindingsCleared = source["profileBindingsCleared"];
+	        this.fetchProxiesCleared = source["fetchProxiesCleared"];
+	        this.profileGroupsCleared = source["profileGroupsCleared"];
+	    }
+	}
+	export class ProxyRefreshPair {
+	    oldName: string;
+	    newName: string;
+	    match: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyRefreshPair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.oldName = source["oldName"];
+	        this.newName = source["newName"];
+	        this.match = source["match"];
+	    }
+	}
+	export class ProxySourceRefreshResult {
+	    sourceId: string;
+	    sourceUrl: string;
+	    fetched: number;
+	    nameMatched: number;
+	    countryMatched: number;
+	    endpointMatched: number;
+	    added: number;
+	    pairs?: ProxyRefreshPair[];
+	    markedMissing: number;
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxySourceRefreshResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sourceId = source["sourceId"];
+	        this.sourceUrl = source["sourceUrl"];
+	        this.fetched = source["fetched"];
+	        this.nameMatched = source["nameMatched"];
+	        this.countryMatched = source["countryMatched"];
+	        this.endpointMatched = source["endpointMatched"];
+	        this.added = source["added"];
+	        this.pairs = this.convertValues(source["pairs"], ProxyRefreshPair);
+	        this.markedMissing = source["markedMissing"];
+	        this.total = source["total"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ProxyTestResult {
 	    proxyId: string;
 	    ok: boolean;
 	    latencyMs: number;
 	    engine: string;
 	    error: string;
+	    fingerprint: string;
+	    testedAt: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxyTestResult(source);
@@ -1247,6 +1632,8 @@ export namespace backend {
 	        this.latencyMs = source["latencyMs"];
 	        this.engine = source["engine"];
 	        this.error = source["error"];
+	        this.fingerprint = source["fingerprint"];
+	        this.testedAt = source["testedAt"];
 	    }
 	}
 	export class ProxyValidationResult {
@@ -1261,6 +1648,105 @@ export namespace backend {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.supported = source["supported"];
 	        this.errorMsg = source["errorMsg"];
+	    }
+	}
+	export class ProxyVirtualGroupMemberHealth {
+	    proxyId: string;
+	    proxyName: string;
+	    groupName: string;
+	    state: string;
+	    latencyMs: number;
+	    lastProbeAt: string;
+	    lastError: string;
+	    active: boolean;
+	    preferred: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyVirtualGroupMemberHealth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.proxyId = source["proxyId"];
+	        this.proxyName = source["proxyName"];
+	        this.groupName = source["groupName"];
+	        this.state = source["state"];
+	        this.latencyMs = source["latencyMs"];
+	        this.lastProbeAt = source["lastProbeAt"];
+	        this.lastError = source["lastError"];
+	        this.active = source["active"];
+	        this.preferred = source["preferred"];
+	    }
+	}
+	export class ProxyVirtualGroupHealth {
+	    groupId: string;
+	    groupName: string;
+	    strategy: string;
+	    activeProxyId: string;
+	    preferredProxyId: string;
+	    total: number;
+	    healthy: number;
+	    suspect: number;
+	    degraded: number;
+	    allDegraded: boolean;
+	    members: ProxyVirtualGroupMemberHealth[];
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyVirtualGroupHealth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groupId = source["groupId"];
+	        this.groupName = source["groupName"];
+	        this.strategy = source["strategy"];
+	        this.activeProxyId = source["activeProxyId"];
+	        this.preferredProxyId = source["preferredProxyId"];
+	        this.total = source["total"];
+	        this.healthy = source["healthy"];
+	        this.suspect = source["suspect"];
+	        this.degraded = source["degraded"];
+	        this.allDegraded = source["allDegraded"];
+	        this.members = this.convertValues(source["members"], ProxyVirtualGroupMemberHealth);
+	        this.updatedAt = source["updatedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class ProxyVirtualGroupProbeResult {
+	    groupId: string;
+	    tested: number;
+	    healthy: number;
+	    degraded: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyVirtualGroupProbeResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groupId = source["groupId"];
+	        this.tested = source["tested"];
+	        this.healthy = source["healthy"];
+	        this.degraded = source["degraded"];
 	    }
 	}
 	export class SnapshotInfo {
@@ -1283,6 +1769,26 @@ export namespace backend {
 	        this.sizeMB = source["sizeMB"];
 	        this.createdAt = source["createdAt"];
 	        this.filePath = source["filePath"];
+	    }
+	}
+	export class UpdatePendingInfo {
+	    version: string;
+	    installerPath: string;
+	    pid: number;
+	    createdAt: string;
+	    missing: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdatePendingInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.installerPath = source["installerPath"];
+	        this.pid = source["pid"];
+	        this.createdAt = source["createdAt"];
+	        this.missing = source["missing"];
 	    }
 	}
 
@@ -1624,12 +2130,15 @@ export namespace browser {
 	    coreId: string;
 	    restoreLastSession: string;
 	    fingerprintArgs: string[];
+	    proxyMode: string;
 	    proxyId: string;
 	    proxyConfig: string;
+	    proxyGroupName: string;
 	    proxyBindSourceId: string;
 	    proxyBindSourceUrl: string;
 	    proxyBindName: string;
 	    proxyBindUpdatedAt: string;
+	    proxyBindError: string;
 	    memoryLimitMb: number;
 	    launchArgs: string[];
 	    lastLaunchArgs: string[];
@@ -1662,12 +2171,15 @@ export namespace browser {
 	        this.coreId = source["coreId"];
 	        this.restoreLastSession = source["restoreLastSession"];
 	        this.fingerprintArgs = source["fingerprintArgs"];
+	        this.proxyMode = source["proxyMode"];
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
+	        this.proxyGroupName = source["proxyGroupName"];
 	        this.proxyBindSourceId = source["proxyBindSourceId"];
 	        this.proxyBindSourceUrl = source["proxyBindSourceUrl"];
 	        this.proxyBindName = source["proxyBindName"];
 	        this.proxyBindUpdatedAt = source["proxyBindUpdatedAt"];
+	        this.proxyBindError = source["proxyBindError"];
 	        this.memoryLimitMb = source["memoryLimitMb"];
 	        this.launchArgs = source["launchArgs"];
 	        this.lastLaunchArgs = source["lastLaunchArgs"];
@@ -1727,8 +2239,10 @@ export namespace browser {
 	    coreId: string;
 	    restoreLastSession: string;
 	    fingerprintArgs: string[];
+	    proxyMode: string;
 	    proxyId: string;
 	    proxyConfig: string;
+	    proxyGroupName: string;
 	    memoryLimitMb: number;
 	    launchArgs: string[];
 	    tags: string[];
@@ -1746,8 +2260,10 @@ export namespace browser {
 	        this.coreId = source["coreId"];
 	        this.restoreLastSession = source["restoreLastSession"];
 	        this.fingerprintArgs = source["fingerprintArgs"];
+	        this.proxyMode = source["proxyMode"];
 	        this.proxyId = source["proxyId"];
 	        this.proxyConfig = source["proxyConfig"];
+	        this.proxyGroupName = source["proxyGroupName"];
 	        this.memoryLimitMb = source["memoryLimitMb"];
 	        this.launchArgs = source["launchArgs"];
 	        this.tags = source["tags"];
@@ -1764,7 +2280,9 @@ export namespace browser {
 	    restoreLastSession: boolean;
 	    startReadyTimeoutMs: number;
 	    startStableWindowMs: number;
+	    maxConcurrentInstances: number;
 	    defaultConnectorType: string;
+	    bridgeCustomDns: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -1780,7 +2298,9 @@ export namespace browser {
 	        this.restoreLastSession = source["restoreLastSession"];
 	        this.startReadyTimeoutMs = source["startReadyTimeoutMs"];
 	        this.startStableWindowMs = source["startStableWindowMs"];
+	        this.maxConcurrentInstances = source["maxConcurrentInstances"];
 	        this.defaultConnectorType = source["defaultConnectorType"];
+	        this.bridgeCustomDns = source["bridgeCustomDns"];
 	    }
 	}
 	export class Tab {
@@ -1854,9 +2374,16 @@ export namespace config {
 	    sourceAutoRefresh?: boolean;
 	    sourceRefreshIntervalM?: number;
 	    sourceLastRefreshAt?: string;
+	    sourceFetchProxyId?: string;
+	    sourceLastRefreshError?: string;
+	    sourceMissing?: boolean;
+	    sourceMissingSince?: string;
 	    lastLatencyMs: number;
 	    lastTestOk: boolean;
 	    lastTestedAt: string;
+	    lastTestEngine?: string;
+	    lastTestConnectorType?: string;
+	    speedTestFingerprint: string;
 	    lastIPHealthJson?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1878,10 +2405,47 @@ export namespace config {
 	        this.sourceAutoRefresh = source["sourceAutoRefresh"];
 	        this.sourceRefreshIntervalM = source["sourceRefreshIntervalM"];
 	        this.sourceLastRefreshAt = source["sourceLastRefreshAt"];
+	        this.sourceFetchProxyId = source["sourceFetchProxyId"];
+	        this.sourceLastRefreshError = source["sourceLastRefreshError"];
+	        this.sourceMissing = source["sourceMissing"];
+	        this.sourceMissingSince = source["sourceMissingSince"];
 	        this.lastLatencyMs = source["lastLatencyMs"];
 	        this.lastTestOk = source["lastTestOk"];
 	        this.lastTestedAt = source["lastTestedAt"];
+	        this.lastTestEngine = source["lastTestEngine"];
+	        this.lastTestConnectorType = source["lastTestConnectorType"];
+	        this.speedTestFingerprint = source["speedTestFingerprint"];
 	        this.lastIPHealthJson = source["lastIPHealthJson"];
+	    }
+	}
+	export class BrowserProxyVirtualGroup {
+	    groupId: string;
+	    groupName: string;
+	    strategy?: string;
+	    selectedProxyId?: string;
+	    preferredProxyId?: string;
+	    memberProxyIds?: string[];
+	    memberGroupNames?: string[];
+	    sortOrder?: number;
+	    createdAt?: string;
+	    updatedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BrowserProxyVirtualGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.groupId = source["groupId"];
+	        this.groupName = source["groupName"];
+	        this.strategy = source["strategy"];
+	        this.selectedProxyId = source["selectedProxyId"];
+	        this.preferredProxyId = source["preferredProxyId"];
+	        this.memberProxyIds = source["memberProxyIds"];
+	        this.memberGroupNames = source["memberGroupNames"];
+	        this.sortOrder = source["sortOrder"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
 	    }
 	}
 	export class ProxyCheckTarget {
@@ -1909,10 +2473,20 @@ export namespace config {
 	    }
 	}
 	export class ProxyCheckConfig {
+	    speedIntervalMinutes: number;
 	    bridgeStartTimeoutMs: number;
+	    failureRetryMinutes: number;
+	    speedConcurrency: number;
 	    speedTargetId: string;
 	    ipHealthTargetId: string;
 	    targets: ProxyCheckTarget[];
+	    virtualGroupHealthEnabled?: boolean;
+	    virtualGroupProbeIntervalMinutes: number;
+	    degradeFailureThreshold: number;
+	    restoreSuccessThreshold: number;
+	    runtimeFailoverEnabled?: boolean;
+	    runtimeFailoverCooldownMinutes: number;
+	    runtimeFailoverMaxAttempts: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProxyCheckConfig(source);
@@ -1920,10 +2494,75 @@ export namespace config {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.speedIntervalMinutes = source["speedIntervalMinutes"];
 	        this.bridgeStartTimeoutMs = source["bridgeStartTimeoutMs"];
+	        this.failureRetryMinutes = source["failureRetryMinutes"];
+	        this.speedConcurrency = source["speedConcurrency"];
 	        this.speedTargetId = source["speedTargetId"];
 	        this.ipHealthTargetId = source["ipHealthTargetId"];
 	        this.targets = this.convertValues(source["targets"], ProxyCheckTarget);
+	        this.virtualGroupHealthEnabled = source["virtualGroupHealthEnabled"];
+	        this.virtualGroupProbeIntervalMinutes = source["virtualGroupProbeIntervalMinutes"];
+	        this.degradeFailureThreshold = source["degradeFailureThreshold"];
+	        this.restoreSuccessThreshold = source["restoreSuccessThreshold"];
+	        this.runtimeFailoverEnabled = source["runtimeFailoverEnabled"];
+	        this.runtimeFailoverCooldownMinutes = source["runtimeFailoverCooldownMinutes"];
+	        this.runtimeFailoverMaxAttempts = source["runtimeFailoverMaxAttempts"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class SourceAlignPair {
+	    oldName: string;
+	    newName: string;
+	    match: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourceAlignPair(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.oldName = source["oldName"];
+	        this.newName = source["newName"];
+	        this.match = source["match"];
+	    }
+	}
+	export class SourceAlignRecord {
+	    at: string;
+	    mode: string;
+	    pairs?: SourceAlignPair[];
+	    added: number;
+	    keptMissing: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourceAlignRecord(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = source["at"];
+	        this.mode = source["mode"];
+	        this.pairs = this.convertValues(source["pairs"], SourceAlignPair);
+	        this.added = source["added"];
+	        this.keptMissing = source["keptMissing"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -2017,6 +2656,7 @@ export namespace proxy {
 	    enhancedMode: string;
 	    nameserverCount: number;
 	    fallbackCount: number;
+	    proxyServerNameserverCount: number;
 	    xrayServerCount: number;
 	    unsupported: string[];
 	
@@ -2031,6 +2671,7 @@ export namespace proxy {
 	        this.enhancedMode = source["enhancedMode"];
 	        this.nameserverCount = source["nameserverCount"];
 	        this.fallbackCount = source["fallbackCount"];
+	        this.proxyServerNameserverCount = source["proxyServerNameserverCount"];
 	        this.xrayServerCount = source["xrayServerCount"];
 	        this.unsupported = source["unsupported"];
 	    }

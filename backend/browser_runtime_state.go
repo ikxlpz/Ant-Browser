@@ -97,6 +97,7 @@ func (a *App) markProfileRunningLocked(profileId string, profile *BrowserProfile
 	if cmd != nil {
 		a.browserMgr.BrowserProcesses[profileId] = cmd
 	}
+	a.retainInstanceLaunchSlot(profileId)
 	a.startProfileWindowMarkerLocked(profileId, profile)
 	if debugReady && a.launchServer != nil {
 		a.launchServer.SetActiveProfile(profile)
@@ -266,6 +267,23 @@ func isBrowserProfileLive(profile *BrowserProfile, trackedCmd *exec.Cmd) bool {
 		return isProcessAlive(trackedCmd.Process.Pid)
 	}
 	return false
+}
+
+func browserProfileHasRuntime(a *App, profile *BrowserProfile, trackedCmd *exec.Cmd) bool {
+	if profile == nil {
+		return false
+	}
+	if isBrowserProfileLive(profile, trackedCmd) {
+		return true
+	}
+	if trackedCmd != nil && trackedCmd.Process != nil && trackedCmd.Process.Pid > 0 && isProcessAlive(trackedCmd.Process.Pid) {
+		return true
+	}
+	if a == nil || a.browserMgr == nil {
+		return false
+	}
+	_, detected := detectBrowserRuntimeByUserDataDir(a.browserMgr.ResolveUserDataDir(profile))
+	return detected
 }
 
 func isProcessAlive(pid int) bool {

@@ -67,7 +67,11 @@ publish/staging/
 publish/output/
 
 # Internal docs / scratch files
-docs/
+docs/*
+!docs/feature-difference-approval.md
+# Release notes: one file per version, used by publish-all workflow
+!docs/changelogs/
+!docs/changelogs/*.md
 DEPLOYMENT_GUIDE.md
 plan.md
 pic/
@@ -96,6 +100,7 @@ profiles.yaml
 # Frontend deps/cache
 node_modules/
 frontend/dist/
+frontend/dist_stub/
 frontend/.vite/
 frontend/package.json.md5
 *.tsbuildinfo
@@ -114,6 +119,9 @@ coverage/
 *.out
 *.test
 tmp-debug-port*/
+
+# Manual acceptance test scripts (local only)
+backend/manual_*_test.go
 
 # Env files
 .env
@@ -165,3 +173,5 @@ accounts.yml
 *.backup
 *.old
 *.orig
+# Runtime lock
+app-instance.lock

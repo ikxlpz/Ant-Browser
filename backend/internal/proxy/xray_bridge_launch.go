@@ -26,15 +26,7 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 		return "", "", err
 	}
 	src := resolveProxyConfig(proxyConfig, proxies, proxyId)
-	dnsServers := ""
-	if proxyId != "" {
-		for _, item := range proxies {
-			if strings.EqualFold(item.ProxyId, proxyId) {
-				dnsServers = item.DnsServers
-				break
-			}
-		}
-	}
+	dnsServers := BridgeDNSServers(m.Config, proxyConfig, proxies, proxyId)
 	if src == "" {
 		return "", "", fmt.Errorf("未找到代理节点")
 	}
@@ -101,7 +93,7 @@ func (m *XrayManager) ensureBridgeContext(ctx context.Context, proxyConfig strin
 			}
 		}
 	}
-	key := computeNodeKey(src + "\x00" + dnsServers)
+	key := ComputeBridgeKey(src, dnsServers, ProxyKernelXray)
 
 	if socksURL, reused := m.tryReuseBridge(key, pin); reused {
 		log.Info("复用 xray 桥接进程", logger.F("engine", "xray"), logger.F("key", key), logger.F("socks_url", socksURL))

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../../shared/components'
 import type { BrowserExtension, BrowserExtensionLookupResult, BrowserProxy } from '../types'
 import {
@@ -18,12 +18,24 @@ import {
   type BrowserExtensionManualInstallGuide,
 } from '../api/extensions'
 import { fetchBrowserProxies } from '../api/proxies'
+import { useProxySpeedStore } from '../proxySpeedStore'
+import { isProxySpeedResultFresh } from './proxyPool/storage'
 import { ProxyPickerModal } from '../components/ProxyPickerModal'
 import { ExtensionInstallCard, ExtensionManagementHeader, InstalledExtensionsList } from './ExtensionManagementCards'
 import { DownloadDirectoryInstallModal, ExtensionHistoryModal, ExtensionProfileLimitModal, ManualInstallModal } from './ExtensionManagementModals'
+import { ExtensionInstalledProfilesModal } from './ExtensionInstalledProfilesModal'
 import { EXTENSION_HISTORY_LIMIT, buildChromeWebStoreQueryURL, createExtensionHistoryRecord, extensionStoreURL, loadExtensionDownloadProxyPreference, loadExtensionHistory, saveExtensionDownloadProxyPreference, saveExtensionHistory, type ExtensionHistoryRecord } from './extensionManagementUtils'
 
+// Wails 绑定 reject 的是错误字符串，不是 Error 对象；统一提取，避免失败提示退化成笼统文案。
+function readErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error === 'string') return error.trim() || fallback
+  if (error instanceof Error) return error.message.trim() || fallback
+  const message = (error as { message?: unknown } | null)?.message
+  return typeof message === 'string' && message.trim() ? message.trim() : fallback
+}
+
 export function ExtensionManagementPage() {
+  const importLockRef = useRef(false)
   const [items, setItems] = useState<BrowserExtension[]>([])
   const [query, setQuery] = useState('')
   const [lookup, setLookup] = useState<BrowserExtensionLookupResult | null>(null)
@@ -49,6 +61,7 @@ export function ExtensionManagementPage() {
   const [downloadDirOpen, setDownloadDirOpen] = useState(false)
   const [lastLookupProxyLabel, setLastLookupProxyLabel] = useState('')
   const [limitExtension, setLimitExtension] = useState<BrowserExtension | null>(null)
+  const [installedProfilesExtension, setInstalledProfilesExtension] = useState<BrowserExtension | null>(null)
 
   const installedIds = useMemo(() => new Set(items.map((item) => item.extensionId)), [items])
   const selectedProxy = useMemo(
@@ -62,7 +75,7 @@ export function ExtensionManagementPage() {
     try {
       setItems(await fetchBrowserExtensions())
     } catch (error: any) {
-      toast.error(error?.message || '加载插件失败')
+      toast.error(readErrorMessage(error, '加载插件失败'))
     } finally {
       setLoading(false)
     }
@@ -90,6 +103,10 @@ export function ExtensionManagementPage() {
       setProxies([])
     })
   }, [])
+
+  useEffect(() => {
+    useProxySpeedStore.getState().applyBackendResults(proxies, (testedAt) => isProxySpeedResultFresh(testedAt))
+  }, [proxies])
 
   const appendHistory = (input: Omit<ExtensionHistoryRecord, 'id' | 'createdAt'>) => {
     const record = createExtensionHistoryRecord(input)
@@ -140,9 +157,9 @@ export function ExtensionManagementPage() {
         storeUrl: buildChromeWebStoreQueryURL(value),
         proxyLabel: currentProxyLabel(),
         ok: false,
-        message: error?.message || '查询插件失败',
+        message: readErrorMessage(error, '查询插件失败'),
       })
-      toast.error(error?.message || '查询插件失败')
+      toast.error(readErrorMessage(error, '查询插件失败'))
     } finally {
       setQuerying(false)
     }
@@ -157,7 +174,7 @@ export function ExtensionManagementPage() {
     try {
       setManualFiles(await listBrowserExtensionManualDownloadFiles())
     } catch (error: any) {
-      toast.error(error?.message || '扫描下载目录失败')
+      toast.error(readErrorMessage(error, '扫描下载目录失败'))
     } finally {
       setManualFileLoading(false)
     }
@@ -176,7 +193,7 @@ export function ExtensionManagementPage() {
       void refreshManualFiles()
     } catch (error: any) {
       setManualGuide(null)
-      toast.error(error?.message || '生成手动安装信息失败')
+      toast.error(readErrorMessage(error, '生成手动安装信息失败'))
     } finally {
       setManualLoading(false)
     }
@@ -186,7 +203,7 @@ export function ExtensionManagementPage() {
     try {
       await openBrowserExtensionManualDownloadDir()
     } catch (error: any) {
-      toast.error(error?.message || '打开下载目录失败')
+      toast.error(readErrorMessage(error, '打开下载目录失败'))
     }
   }
 
@@ -196,11 +213,16 @@ export function ExtensionManagementPage() {
       await openBrowserExtensionManualDownloadDir()
       await refreshManualFiles()
     } catch (error: any) {
-      toast.error(error?.message || '打开下载目录失败')
+      toast.error(readErrorMessage(error, '打开下载目录失败'))
     }
   }
 
   const handleImportManualFile = async (fileName: string) => {
+    if (importLockRef.current) {
+      toast.warning('请等待当前导入完成')
+      return
+    }
+    importLockRef.current = true
     setManualImportingFileName(fileName)
     try {
       const installed = await installBrowserExtensionManualDownloadFile(fileName)
@@ -219,7 +241,8 @@ export function ExtensionManagementPage() {
       setManualOpen(false)
       setDownloadDirOpen(false)
       await refresh()
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = readErrorMessage(error, '导入插件失败')
       appendHistory({
         action: 'import',
         query: fileName,
@@ -229,11 +252,12 @@ export function ExtensionManagementPage() {
         storeUrl: '',
         proxyLabel: '手动下载目录',
         ok: false,
-        message: error?.message || '导入插件失败',
+        message,
       })
-      toast.error(error?.message || '导入插件失败')
+      toast.error(message)
     } finally {
       setManualImportingFileName('')
+      importLockRef.current = false
     }
   }
 
@@ -273,15 +297,20 @@ export function ExtensionManagementPage() {
         storeUrl: lookup?.storeUrl || buildChromeWebStoreQueryURL(target),
         proxyLabel: currentProxyLabel(),
         ok: false,
-        message: error?.message || '安装插件失败',
+        message: readErrorMessage(error, '安装插件失败'),
       })
-      toast.error(error?.message || '安装插件失败')
+      toast.error(readErrorMessage(error, '安装插件失败'))
     } finally {
       setInstalling(false)
     }
   }
 
   const handleImportLocal = async (mode: 'file' | 'directory') => {
+    if (importLockRef.current) {
+      toast.warning('请等待当前导入完成')
+      return
+    }
+    importLockRef.current = true
     setImporting(mode)
     try {
       const installed = mode === 'file'
@@ -300,8 +329,8 @@ export function ExtensionManagementPage() {
       })
       toast.success(`已导入 ${installed.name || installed.extensionId}`)
       await refresh()
-    } catch (error: any) {
-      const message = error?.message || '导入插件失败'
+    } catch (error: unknown) {
+      const message = readErrorMessage(error, '导入插件失败')
       if (!message.includes('已取消')) {
         appendHistory({
           action: 'import',
@@ -318,6 +347,7 @@ export function ExtensionManagementPage() {
       if (!message.includes('已取消')) toast.error(message)
     } finally {
       setImporting('none')
+      importLockRef.current = false
     }
   }
 
@@ -354,22 +384,26 @@ export function ExtensionManagementPage() {
         storeUrl: extensionStoreURL(item) || buildChromeWebStoreQueryURL(item.extensionId),
         proxyLabel: currentProxyLabel(),
         ok: false,
-        message: error?.message || '更新插件失败',
+        message: readErrorMessage(error, '更新插件失败'),
       })
-      toast.error(error?.message || '更新插件失败')
+      toast.error(readErrorMessage(error, '更新插件失败'))
     } finally {
       setUpdatingId('')
     }
   }
 
   const handleToggle = async (item: BrowserExtension) => {
+    const nextEnabled = !item.enabled
     setBusyId(item.extensionId)
     setBusyAction('toggle')
+    // 先本地切换，避免等待接口期间状态不动。
+    setItems((current) => current.map((entry) => entry.extensionId === item.extensionId ? { ...entry, enabled: nextEnabled } : entry))
     try {
-      const updated = await setBrowserExtensionEnabled(item.extensionId, !item.enabled)
+      const updated = await setBrowserExtensionEnabled(item.extensionId, nextEnabled)
       setItems((current) => current.map((entry) => entry.extensionId === updated.extensionId ? updated : entry))
     } catch (error: any) {
-      toast.error(error?.message || '更新插件状态失败')
+      setItems((current) => current.map((entry) => entry.extensionId === item.extensionId ? { ...entry, enabled: item.enabled } : entry))
+      toast.error(readErrorMessage(error, '更新插件状态失败'))
     } finally {
       setBusyId('')
       setBusyAction('')
@@ -385,7 +419,14 @@ export function ExtensionManagementPage() {
       setItems((current) => current.filter((entry) => entry.extensionId !== item.extensionId))
       toast.success('插件已删除')
     } catch (error: any) {
-      toast.error(error?.message || '删除插件失败')
+      const message = readErrorMessage(error, '')
+      // 记录已不存在（此前删除已完成但列表未同步）：对账移除卡片，不让用户陷入"永远删不掉"。
+      if (/no rows|not found|不存在|已删除/i.test(message)) {
+        setItems((current) => current.filter((entry) => entry.extensionId !== item.extensionId))
+        toast.info('插件记录已不存在，已从列表移除')
+      } else {
+        toast.error(message || '删除插件失败')
+      }
     } finally {
       setBusyId('')
       setBusyAction('')
@@ -393,14 +434,17 @@ export function ExtensionManagementPage() {
   }
 
   const handleDefaultInstallToggle = async (item: BrowserExtension) => {
+    const nextDefault = !item.defaultInstall
     setBusyId(item.extensionId)
     setBusyAction('default')
+    setItems((current) => current.map((entry) => entry.extensionId === item.extensionId ? { ...entry, defaultInstall: nextDefault } : entry))
     try {
-      const updated = await setBrowserExtensionDefaultInstall(item.extensionId, !item.defaultInstall)
+      const updated = await setBrowserExtensionDefaultInstall(item.extensionId, nextDefault)
       setItems((current) => current.map((entry) => entry.extensionId === updated.extensionId ? updated : entry))
       toast.success(updated.defaultInstall ? '已开启默认安装，未单独配置的实例下次启动会安装' : '已关闭默认安装，未单独配置的实例下次启动会移除')
     } catch (error: any) {
-      toast.error(error?.message || '更新默认安装状态失败')
+      setItems((current) => current.map((entry) => entry.extensionId === item.extensionId ? { ...entry, defaultInstall: item.defaultInstall } : entry))
+      toast.error(readErrorMessage(error, '更新默认安装状态失败'))
     } finally {
       setBusyId('')
       setBusyAction('')
@@ -467,10 +511,16 @@ export function ExtensionManagementPage() {
           }
         }}
         onProxyTested={(proxyId, result) => {
-          const testedAt = new Date().toISOString()
+          const testedAt = result.testedAt || new Date().toISOString()
           setProxies((current) => current.map((proxy) => (
             proxy.proxyId === proxyId
-              ? { ...proxy, lastTestOk: result.ok, lastLatencyMs: result.ok ? result.latencyMs : -1, lastTestedAt: testedAt }
+              ? {
+                  ...proxy,
+                  lastTestOk: result.ok,
+                  lastLatencyMs: result.ok ? result.latencyMs : -1,
+                  lastTestedAt: testedAt,
+                  speedTestFingerprint: result.fingerprint || proxy.speedTestFingerprint,
+                }
               : proxy
           )))
         }}
@@ -489,6 +539,12 @@ export function ExtensionManagementPage() {
         extension={limitExtension}
         allExtensions={items}
         onClose={() => setLimitExtension(null)}
+      />
+
+      <ExtensionInstalledProfilesModal
+        open={!!installedProfilesExtension}
+        extension={installedProfilesExtension}
+        onClose={() => setInstalledProfilesExtension(null)}
       />
 
       <ManualInstallModal
@@ -542,6 +598,7 @@ export function ExtensionManagementPage() {
         busyAction={busyAction}
         updatingId={updatingId}
         onRestrictProfiles={setLimitExtension}
+        onShowProfiles={setInstalledProfilesExtension}
         onDefaultInstallToggle={(target) => void handleDefaultInstallToggle(target)}
         onUpdate={(target) => void handleUpdateExtension(target)}
         onToggle={(target) => void handleToggle(target)}
